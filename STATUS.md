@@ -54,9 +54,15 @@ Well-defined but multi-session: we have a complete working Python reference for 
 1. [DONE ✔ tested] Wrapless framing — `goodix_wrapless.c/.h` + `test_wrapless.c`.
    Byte-identical to wrapless.py against 4 golden vectors; decode round-trips & rejects
    bad checksums. Compile/run: `gcc test_wrapless.c goodix_wrapless.c -o t && ./t`.
-2. [TODO] USB chunking transport: split into 0x40 chunks w/ continuation byte
-   (command_byte|1), reassembly, ACK (category 0xB). Ref wrapless.py:178-205, 106-160.
-   Needs libfprint gusb; chunk-split logic is unit-testable standalone.
+2. [DONE ✔ tested] USB chunking transport — `goodix_wl_transport.c/.h` +
+   `test_transport.c`. `goodix_wl_split_chunks` (frame → 0x40 packets, continuation
+   byte command_byte|1, zero-padded) is byte-identical to the Python send path;
+   `GoodixWlReasm` streaming reassembler recovers frames from packets, validates
+   continuation bytes, rejects bad ones. Golden vectors from `gen_chunk_vectors.py`
+   (1/2/4-chunk frames + boundary cases). NOTE: reassembler waits for the full
+   message_size+3 frame (the Python `+1` stop under-reads 65/66-byte frames — a
+   latent ref bug we fixed). Still TODO (needs gusb I/O + hardware): the actual
+   bulk read/write wiring and ACK handshake (category 0xB, `_check_ack`).
 3. [DONE ✔ tested] GTLS handshake crypto — `goodix_gtls.c/.h` + `test_gtls.c`.
    Self-contained SHA-256 + HMAC-SHA-256, the TLS-PRF session-key derivation
    (`_derive_session_key`), the 0x44-byte key split (symmetric_key/iv/hmac_key
