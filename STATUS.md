@@ -1,0 +1,93 @@
+# Goodix 27c6:5395 on Linux — Adventure Log
+
+Goal: get the fingerprint sensor in the Dell XPS 15 7590 working on Linux.
+
+## Device facts (confirmed on this machine)
+- USB ID: `27c6:5395` — Shenzhen Goodix, "Goodix Fingerprint Device", serial HTK32
+- Sysfs path: `/sys/bus/usb/devices/1-7`, USB 2.0 full-speed (12 Mbps)
+- Presents as CDC (subclass 0xff = proprietary). **No kernel driver binds** either
+  interface, so the bulk endpoints are free for userspace — no unbinding needed.
+- Endpoints: `0x03` bulk OUT (commands), `0x81` bulk IN (data), `0x82` interrupt IN (events)
+- Chip family: 53x5 / GF5288. It is an **image sensor** (108×88), the easy case for
+  libfprint (built-in minutiae matcher; we only supply frames).
+
+## Key finding
+The libfprint "unsupported devices" wiki is **stale**. The community project
+`goodix-fp-linux-dev/goodix-fp-dump` has already reverse-engineered this exact sensor:
+`run_5395.py` drives the full protocol (ping → firmware check → chip enable → OTP
+calibration → all-zero PSK white-box → GTLS encrypted channel → calibrate → capture).
+They also maintain a libfprint fork with a real driver.
+
+Firmware `GF5288_HTSEC_APP_10011/10020.bin` (matches the driver's VALID_FIRMWARE
+regex) is bundled in the `firmware/53x5/` submodule, so a re-flash is possible if needed.
+
+## Environment set up (done, no sudo needed)
+- `reference-goodix-fp-dump/` — cloned reference codebase + firmware submodule
+- `reference-goodix-fp-dump/.venv/` — Python 3.10 venv with all requirements installed
+- `70-goodix-5395.rules` — udev rule granting plugdev/uaccess to the sensor
+
+## Plan
+1. [DONE ✔] Ran `run_5395.py`, captured `raw_finger.pgm` + `clear.pgm` (108×88, 12-bit).
+   Full protocol verified on THIS unit: firmware GF5288_HTSEC_APP_10020, chip 0x220ca1,
+   valid OTP, GTLS channel established, real finger image (mean 2155→2487 vs blank).
+2. [BLOCKED SCOPE] Build a libfprint driver. **No 5395 driver exists in the fork** — only
+   goodixtls511 (sibling 51x0 sensor) is ported. Must write goodix53x5.c ourselves.
+3. Point fprintd at it → `fprintd-enroll` / PAM login (that stack already installed).
+
+## The real scope (discovered by comparing Python ↔ C)
+The 5395 uses a DIFFERENT on-wire framing than the 511:
+- **511 = "wrapped"**: two-layer (outer GoodixPack{flags,len} + inner GoodixProtocol{cmd,len}).
+  This is what the C infra (goodix_proto.c / goodix.c / goodixtls.c) implements.
+- **5395 = "wrapless"**: single flat layer. `command_byte = category<<4 | command<<1`,
+  `len = payloadlen+1` (LE16), payload, `checksum = (0xAA - sum) & 0xFF`. Continuation
+  chunks prefix `command_byte|1`. (See wrapless.py:162 `_send_message_to_device`.)
+So the C goodixtls transport is NOT wire-compatible with 5395. Porting requires:
+  a) a wrapless transport layer in C (framing + chunking + checksum)
+  b) GTLS handshake in C keyed to that transport (PSK white-box, AES/HMAC) — partly
+     adaptable from goodixtls.c
+  c) goodix53x5.c device driver: OTP calibration, FDT finger-detect, config upload,
+     image capture — a direct translation of driver_53x5.py (~400 lines dense logic)
+  d) SIGFM image matcher (exists on the fork's `sigfm` branch; needs merging)
+Well-defined but multi-session: we have a complete working Python reference for every step.
+
+## Port progress (components, in build order)
+1. [DONE ✔ tested] Wrapless framing — `goodix_wrapless.c/.h` + `test_wrapless.c`.
+   Byte-identical to wrapless.py against 4 golden vectors; decode round-trips & rejects
+   bad checksums. Compile/run: `gcc test_wrapless.c goodix_wrapless.c -o t && ./t`.
+2. [TODO] USB chunking transport: split into 0x40 chunks w/ continuation byte
+   (command_byte|1), reassembly, ACK (category 0xB). Ref wrapless.py:178-205, 106-160.
+   Needs libfprint gusb; chunk-split logic is unit-testable standalone.
+3. [DONE ✔ tested] GTLS handshake crypto — `goodix_gtls.c/.h` + `test_gtls.c`.
+   Self-contained SHA-256 + HMAC-SHA-256, the TLS-PRF session-key derivation
+   (`_derive_session_key`), the 0x44-byte key split (symmetric_key/iv/hmac_key
+   + client/server counters), client_identity HMAC, and PSK SHA-256 hash.
+   Verified byte-identical to wrapless.py using fixed randoms (golden vectors
+   from `gen_gtls_vectors.py`); primitives also match published NIST/FIPS
+   vectors (sha256"abc", HMAC "Hi There"). PSK/white-box constants confirmed:
+   PSK = 32 zero bytes; identity check = SHA256(PSK). Still TODO for the data
+   path (belongs with #5 capture): AES-128-CBC + GEA stream cipher + CRC32-MPEG2
+   `decrypt_sensor_data`, and the runtime FF01..FF04 exchange over transport.
+4. [DONE ✔ tested] Calibration math — `goodix_calib.c/.h` + `test_calib.c`.
+   OTP hash/validation, check_sensor param derivation, config patch + checksum,
+   full upload-config build. Verified against golden vectors from THIS machine's real
+   OTP (48 a6 06 4b ...): all params match the capture run, upload config byte-identical.
+   Still TODO (runtime, not pure math): ping, read_firmware_version, device_enable/chip-id
+   read_otp over the wire — belong to the transport/init layer (#2/#7).
+   Run all unit tests: `make -f Makefile.tests check` in drivers/goodixtls/.
+5. [TODO] FDT finger-detect + image capture + decode. Ref driver_53x5.py:330-end,
+   tool.decode_image.
+6. [TODO] SIGFM image matcher — merge from fork's `sigfm` branch.
+7. [TODO] libfprint glue: goodix53x5.c (model on goodix511.c, FpImageDevice), meson
+   entry, id_table {27c6:5395}, then fprintd/PAM.
+
+## Build environment
+- meson installed locally at `~/goodix-5395-driver/.build-tools/bin/meson` (no sudo).
+- ninja/pkg-config/gcc present. Missing apt dev libs (need sudo, one-time):
+  libglib2.0-dev libgusb-dev libnss3-dev libpixman-1-dev libcairo2-dev
+  libgudev-1.0-dev libgirepository1.0-dev libgtk-3-dev libgtk2.0-dev
+- Strategy: first get a CLEAN build of the fork as-is (validates toolchain + gives us a
+  working reference driver to model), THEN port 5395 incrementally, compiling each step.
+
+## Risks / notes
+- First run set an all-zero PSK on the sensor (standard for this driver). Reversible.
+- If firmware check fails, flash with `flash_5395.py` using the bundled .bin.

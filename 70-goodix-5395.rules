@@ -1,0 +1,2 @@
+# Goodix 27c6:5395 fingerprint sensor — grant access to the logged-in user / plugdev
+SUBSYSTEM=="usb", ATTRS{idVendor}=="27c6", ATTRS{idProduct}=="5395", MODE="0660", GROUP="plugdev", TAG+="uaccess"
