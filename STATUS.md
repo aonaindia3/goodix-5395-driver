@@ -98,8 +98,29 @@ Well-defined but multi-session: we have a complete working Python reference for 
    request/DAC flow, and the enroll/base-image state machine (driver_53x5.py
    capture loop) — these live in the glue driver (#7).
 6. [TODO] SIGFM image matcher — merge from fork's `sigfm` branch.
-7. [TODO] libfprint glue: goodix53x5.c (model on goodix511.c, FpImageDevice), meson
-   entry, id_table {27c6:5395}, then fprintd/PAM.
+7. [PARTIAL ✔ builds] libfprint glue — `goodix53x5.c` (standalone FpImageDevice,
+   NOT derived from goodix5xx since wrapless≠wrapped). Wires all ported modules
+   over gusb (iface 1, EP 0x03 OUT / 0x81 IN). Implemented + COMPILES+LINKS:
+   - transport helpers: gx_send_frame (split-chunks in one bulk xfer),
+     gx_recv_frame (streaming reassembler), gx_send_message (+ACK check),
+     gx_recv_message (decode+verify cat/cmd).
+   - wire ops: ping, read_firmware_version, reset_soft, read_data(chip-id),
+     device_enable, read_otp, upload_config, production_read/write, ensure_psk
+     (SHA256(PSK) check + white-box write), send_mcu/recv_mcu, establish_gtls
+     (FF01..FF04 full handshake using goodix_gtls).
+   - init SSM: ping→fw check→enable→OTP+calibrate+config→PSK→GTLS→activate_complete.
+   - meson wired: `goodixtls53x5` driver + `goodixtls53x5_helpers` module (the 6
+     ported .c files, self-contained crypto, NO openssl/nss dep).
+   VERIFIED: clean build, `fprint-list-supported-devices` lists
+   `27c6:5395 | Goodix TLS Fingerprint Sensor 53x5 (GF5288)`.
+   Build/enable: `meson configure build -Ddrivers=goodixtls511,goodixtls53x5`.
+   Still TODO (needs the real sensor to tune): the capture path — FDT base
+   calibration (update_all_base), ec_control power-on, execute_fdt_operation +
+   wait_for_fdt_event finger-detect, get_image→decrypt→decode→FpImage→
+   image_captured, wired via dev_change_state on AWAIT_FINGER_ON. Then install
+   the .so + udev rule and run fprintd-enroll / PAM.
+8. [TODO] SIGFM matcher (component 6) — merge from fork's `sigfm` branch IF the
+   built-in NBIS minutiae matcher proves insufficient for this small 108×88 image.
 
 ## Build environment  [VERIFIED WORKING 2026-07-06]
 - meson installed locally at `~/goodix-5395-driver/.build-tools/bin/meson` (v1.11.1, no sudo).
