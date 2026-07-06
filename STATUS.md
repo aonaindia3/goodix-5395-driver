@@ -70,9 +70,18 @@ Well-defined but multi-session: we have a complete working Python reference for 
    Verified byte-identical to wrapless.py using fixed randoms (golden vectors
    from `gen_gtls_vectors.py`); primitives also match published NIST/FIPS
    vectors (sha256"abc", HMAC "Hi There"). PSK/white-box constants confirmed:
-   PSK = 32 zero bytes; identity check = SHA256(PSK). Still TODO for the data
-   path (belongs with #5 capture): AES-128-CBC + GEA stream cipher + CRC32-MPEG2
-   `decrypt_sensor_data`, and the runtime FF01..FF04 exchange over transport.
+   PSK = 32 zero bytes; identity check = SHA256(PSK).
+3b. [DONE ✔ tested] GTLS sensor-data decrypt — `goodix_gtls_data.c/.h` +
+   `test_gtls_data.c`. Self-contained AES-128-CBC, GEA stream cipher,
+   CRC-32/MPEG-2, decode_u32, and the full `decrypt_sensor_data` (15-block
+   de-interleave: odd blocks AES-CBC w/ IV reset, even pass-through; HMAC over
+   LE32(server_ctr)||last 0x400; drop 5 lead bytes; CRC check; GEA decrypt with
+   symmetric_key[:4]). Verified by a forward-built valid 0xAA01 message
+   (`gen_gtls_data_vectors.py`, testdata/sensor_{msg,plain}.bin): a full
+   108×88 image (14256 B) round-trips byte-identical, HMAC tamper is rejected,
+   counter advances. AES matches NIST vector, CRC matches standard check value.
+   Still TODO (needs transport+hardware): the runtime FF01..FF04 handshake
+   exchange and pulling real 0xAA01 frames off the wire.
 4. [DONE ✔ tested] Calibration math — `goodix_calib.c/.h` + `test_calib.c`.
    OTP hash/validation, check_sensor param derivation, config patch + checksum,
    full upload-config build. Verified against golden vectors from THIS machine's real
