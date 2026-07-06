@@ -122,11 +122,18 @@ Well-defined but multi-session: we have a complete working Python reference for 
    packets & retry (_recv_next_chunk).
    Build/enable: `meson configure build -Ddrivers=goodixtls511,goodixtls53x5`.
    Run: `LD_LIBRARY_PATH=build/libfprint G_MESSAGES_DEBUG=all build/examples/img-capture out.pgm`
-   Still TODO (needs the real sensor to tune): the capture path — FDT base
-   calibration (update_all_base), ec_control power-on, execute_fdt_operation +
-   wait_for_fdt_event finger-detect, get_image→decrypt→decode→FpImage→
-   image_captured, wired via dev_change_state on AWAIT_FINGER_ON. Then install
-   the .so + udev rule and run fprintd-enroll / PAM.
+   [DONE ✔ HW] Capture path implemented + validated on the real sensor:
+   update_all_base (FDT manual + base-image validation — exercises the GTLS
+   get_image DECRYPT path live), set_sleep_mode, ec_control power-on,
+   arm/wait finger-down + finger-up FDT events, generate_fdt_up_base,
+   get_image(finger)->decrypt(AES/GEA/CRC)->decode_image->FpImage(12->8bit)->
+   image_captured; dev_change_state wires AWAIT_FINGER_ON/OFF.
+   PROVEN 2026-07-06: full end-to-end capture — finger-down detected, image
+   captured + decrypted + decoded, libfprint NBIS extracted minutiae, finger-up
+   detected, image saved (108x88, mean 155.7 stdev 30.7 = real ridges). The
+   entire hand-written driver works on hardware.
+   Still TODO: install the .so system-wide + udev rule, then fprintd-enroll /
+   PAM login (needs sudo). Optionally tune image orientation and enroll UX.
 8. [TODO] SIGFM matcher (component 6) — merge from fork's `sigfm` branch IF the
    built-in NBIS minutiae matcher proves insufficient for this small 108×88 image.
 
