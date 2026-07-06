@@ -89,8 +89,14 @@ Well-defined but multi-session: we have a complete working Python reference for 
    Still TODO (runtime, not pure math): ping, read_firmware_version, device_enable/chip-id
    read_otp over the wire — belong to the transport/init layer (#2/#7).
    Run all unit tests: `make -f Makefile.tests check` in drivers/goodixtls/.
-5. [TODO] FDT finger-detect + image capture + decode. Ref driver_53x5.py:330-end,
-   tool.decode_image.
+5. [PARTIAL ✔ tested] Capture support (pure parts) — `goodix_capture.c/.h` +
+   `test_capture.c`. `decode_image` (6 bytes→4 twelve-bit pixels; 14256 B→9504
+   px, matches sensor 108×88), `generate_fdt_base`, `is_fdt_base_valid`,
+   `validate_base_img` (interior diff-average). Golden vectors from
+   `gen_capture_vectors.py`, all byte/value-exact to Python. Still TODO (needs
+   hardware + transport): the runtime FDT finger-detect wait, `get_image`
+   request/DAC flow, and the enroll/base-image state machine (driver_53x5.py
+   capture loop) — these live in the glue driver (#7).
 6. [TODO] SIGFM image matcher — merge from fork's `sigfm` branch.
 7. [TODO] libfprint glue: goodix53x5.c (model on goodix511.c, FpImageDevice), meson
    entry, id_table {27c6:5395}, then fprintd/PAM.
