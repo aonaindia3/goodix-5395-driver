@@ -101,13 +101,16 @@ Well-defined but multi-session: we have a complete working Python reference for 
 7. [TODO] libfprint glue: goodix53x5.c (model on goodix511.c, FpImageDevice), meson
    entry, id_table {27c6:5395}, then fprintd/PAM.
 
-## Build environment
-- meson installed locally at `~/goodix-5395-driver/.build-tools/bin/meson` (no sudo).
-- ninja/pkg-config/gcc present. Missing apt dev libs (need sudo, one-time):
+## Build environment  [VERIFIED WORKING 2026-07-06]
+- meson installed locally at `~/goodix-5395-driver/.build-tools/bin/meson` (v1.11.1, no sudo).
+- ninja/pkg-config/gcc present. ALL dev libs already installed (no sudo needed):
   libglib2.0-dev libgusb-dev libnss3-dev libpixman-1-dev libcairo2-dev
-  libgudev-1.0-dev libgirepository1.0-dev libgtk-3-dev libgtk2.0-dev
-- Strategy: first get a CLEAN build of the fork as-is (validates toolchain + gives us a
-  working reference driver to model), THEN port 5395 incrementally, compiling each step.
+  libgudev-1.0-dev libgirepository1.0-dev libgtk-3-dev libgtk2.0-dev.
+  pkg-config resolves: glib-2.0 2.72.4, gusb 0.3.10, nss 3.98, pixman-1 0.40.0.
+- The fork BUILDS CLEANLY: `build/` is configured (`-Ddoc=false -Dintrospection=false`)
+  and `ninja -C build` produces libfprint-2.so.2.0.0 with the goodixtls511 driver
+  (goodix511/5xx/proto/tls/goodix.c) compiled in. Toolchain fully validated.
+- Next: write goodix53x5.c + wire into meson.build (see #7), then `ninja -C build`.
 
 ## Risks / notes
 - First run set an all-zero PSK on the sensor (standard for this driver). Reversible.
