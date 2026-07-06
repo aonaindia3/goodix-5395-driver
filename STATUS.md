@@ -111,9 +111,17 @@ Well-defined but multi-session: we have a complete working Python reference for 
    - init SSM: ping→fw check→enable→OTP+calibrate+config→PSK→GTLS→activate_complete.
    - meson wired: `goodixtls53x5` driver + `goodixtls53x5_helpers` module (the 6
      ported .c files, self-contained crypto, NO openssl/nss dep).
-   VERIFIED: clean build, `fprint-list-supported-devices` lists
-   `27c6:5395 | Goodix TLS Fingerprint Sensor 53x5 (GF5288)`.
+   VERIFIED ON HARDWARE (2026-07-06): ran `build/examples/img-capture` against
+   the real 27c6:5395 (device readable via uaccess ACL, no sudo). The full init
+   SSM completed end-to-end: DRAIN→PING→firmware GF5288_HTSEC_APP_10020→enable
+   (chip id 0x220ca1)→OTP calibrate + config upload→all-zero PSK→
+   "GTLS channel established". The entire ported transport + crypto stack is
+   confirmed working against the actual firmware; it then stalls at the
+   (unimplemented) finger-wait as expected. Two HW-only bugs were found & fixed:
+   drain stale IN buffer at start (_empty_buffer), and skip zero-length IN
+   packets & retry (_recv_next_chunk).
    Build/enable: `meson configure build -Ddrivers=goodixtls511,goodixtls53x5`.
+   Run: `LD_LIBRARY_PATH=build/libfprint G_MESSAGES_DEBUG=all build/examples/img-capture out.pgm`
    Still TODO (needs the real sensor to tune): the capture path — FDT base
    calibration (update_all_base), ec_control power-on, execute_fdt_operation +
    wait_for_fdt_event finger-detect, get_image→decrypt→decode→FpImage→
