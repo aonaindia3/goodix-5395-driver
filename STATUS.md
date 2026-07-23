@@ -2,6 +2,39 @@
 
 Goal: get the fingerprint sensor in the Dell XPS 15 7590 working on Linux.
 
+## Latest (2026-07-23): matching quality FIXED + hardware-validated
+Symptom: enroll/verify could not tell same finger from different finger (false
+accepts). Root cause: the SIGFM matcher did CLAHE + 3× upscale → ~1000 SIFT
+keypoints landing on sensor NOISE and low-frequency pressure/shading blobs, then
+scored an unbounded angle-consistency pair count (0 → millions). Genuine and
+impostor score distributions fully overlapped (d-prime 0.23); threshold 12 was
+meaningless.
+
+Fix (in the submodule; measured offline against 24 real captures of 3 fingers,
+then validated live):
+- `libfprint/sigfm/sigfm.cpp` `sigfm_extract`: replaced CLAHE+upscale with ridge
+  enhancement — local normalisation (subtract local mean / ÷ local std, σ=8) to
+  kill shading blobs, then a Difference-of-Gaussians band-pass (lp σ=1, hp σ=5)
+  to isolate crisp ridges. ~150 clean keypoints. (Env overrides GX_SIGFM_*.)
+- `sigfm_match_score`: replaced the angle count with a RANSAC partial-affine
+  inlier count (`estimateAffinePartial2D`, reproj 3.0) over Lowe-ratio(0.75)
+  matches — bounded, geometry-verified.
+- `goodix53x5.c`: `bz3_threshold` 12 → 5.
+Outcome: impostor comparisons cap at 3 inliers, genuine reach 15–50; d-prime 1.9,
+verify-sim FAR 0% / FRR ~12%. HARDWARE (`./validate_match.sh`): enrolled finger A
+(12 stages), same-finger verify 14/5 → MATCH, different-finger 0–2/5 → NO MATCH.
+
+Dev tooling added at repo root: `collect_caps.sh` (one GX_DUMP frame per touch
+into caps/<label>_NN.pgm) and `validate_match.sh` (enroll→verify same/different).
+Offline analysis harnesses (sigfm_matrix / sigfm_tune, OpenCV) live in scratch.
+
+Next frontier: wire this fork's libfprint into the system fprintd (LD_LIBRARY_PATH
+systemd drop-in — our 1.94.5 shares the SONAME with the stock 1.94.3+tod1) →
+fprintd-enroll / fprintd-verify → PAM login (needs sudo). Known non-blocking bug
+to watch: post-enroll finger-OFF deactivate SSM reports "device was disconnected"
++ a CRITICAL current_action assertion (SSM outlives its action); benign for the
+one-shot example tools, may matter for the long-lived fprintd daemon.
+
 ## Device facts (confirmed on this machine)
 - USB ID: `27c6:5395` — Shenzhen Goodix, "Goodix Fingerprint Device", serial HTK32
 - Sysfs path: `/sys/bus/usb/devices/1-7`, USB 2.0 full-speed (12 Mbps)
@@ -97,7 +130,10 @@ Well-defined but multi-session: we have a complete working Python reference for 
    hardware + transport): the runtime FDT finger-detect wait, `get_image`
    request/DAC flow, and the enroll/base-image state machine (driver_53x5.py
    capture loop) — these live in the glue driver (#7).
-6. [TODO] SIGFM image matcher — merge from fork's `sigfm` branch.
+6. [DONE ✔ HW] SIGFM image matcher — merged from fork's `sigfm` branch, then
+   REWRITTEN for discrimination (see "Latest 2026-07-23" at top): ridge
+   enhancement + RANSAC inlier score. Same-vs-different finger now separates
+   cleanly on hardware.
 7. [PARTIAL ✔ builds] libfprint glue — `goodix53x5.c` (standalone FpImageDevice,
    NOT derived from goodix5xx since wrapless≠wrapped). Wires all ported modules
    over gusb (iface 1, EP 0x03 OUT / 0x81 IN). Implemented + COMPILES+LINKS:
@@ -134,8 +170,9 @@ Well-defined but multi-session: we have a complete working Python reference for 
    entire hand-written driver works on hardware.
    Still TODO: install the .so system-wide + udev rule, then fprintd-enroll /
    PAM login (needs sudo). Optionally tune image orientation and enroll UX.
-8. [TODO] SIGFM matcher (component 6) — merge from fork's `sigfm` branch IF the
-   built-in NBIS minutiae matcher proves insufficient for this small 108×88 image.
+8. [DONE ✔ HW] SIGFM matcher — NBIS proved insufficient (score 0 on this small
+   noisy sensor), so SIGFM is used and was fixed for discrimination (see #6 and
+   the "Latest 2026-07-23" section at the top).
 
 ## Build environment  [VERIFIED WORKING 2026-07-06]
 - meson installed locally at `~/goodix-5395-driver/.build-tools/bin/meson` (v1.11.1, no sudo).

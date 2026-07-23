@@ -3,3 +3,6 @@
 *.o
 *.swp
 _build/
+
+# captured fingerprint frames (biometric test data, local only)
+caps/
