@@ -28,12 +28,41 @@ Dev tooling added at repo root: `collect_caps.sh` (one GX_DUMP frame per touch
 into caps/<label>_NN.pgm) and `validate_match.sh` (enroll→verify same/different).
 Offline analysis harnesses (sigfm_matrix / sigfm_tune, OpenCV) live in scratch.
 
-Next frontier: wire this fork's libfprint into the system fprintd (LD_LIBRARY_PATH
-systemd drop-in — our 1.94.5 shares the SONAME with the stock 1.94.3+tod1) →
-fprintd-enroll / fprintd-verify → PAM login (needs sudo). Known non-blocking bug
-to watch: post-enroll finger-OFF deactivate SSM reports "device was disconnected"
-+ a CRITICAL current_action assertion (SSM outlives its action); benign for the
-one-shot example tools, may matter for the long-lived fprintd daemon.
+### fprintd/PAM integration — ATTEMPTED, CHECKPOINTED 2026-07-23
+Wired this fork into the system fprintd via a systemd drop-in that prepends our
+staged lib to LD_LIBRARY_PATH (our 1.94.5 shares the SONAME with stock
+1.94.3+tod1). Scripts at repo root: `install_fprintd.sh` (stages the .so in
+/usr/local/lib/goodix-fprint — NOT /home, because the unit has ProtectHome=true —
+and writes the drop-in) and `uninstall_fprintd.sh` (revert). `setup_pam_test.sh`
+creates a throwaway 'fptest' PAM service for zero-risk pamtester testing.
+
+WHAT WORKS through the system daemon: fprintd loads our libfprint 1.94.5, detects
+27c6:5395, `fprintd-enroll` completes cleanly, and the daemon computes
+`verify-match` CORRECTLY on the enrolled finger every time (journal:
+`report_verify_status: result verify-match`). So the matcher + transport + crypto
+are all good end-to-end under fprintd.
+
+WHAT BLOCKS hands-off login (3 driver-robustness bugs, NOT matching bugs):
+  1. Teardown wedge: on verify cancel/timeout the finger-wait transfer dies with
+     "device was disconnected" and `scan_complete` reports a session error after
+     the action already finished -> CRITICAL `current_action != NONE` assertion,
+     and the device firmware WEDGES (ping times out on next activate). Recover
+     with `usbreset 27c6:5395` (works without sudo via the uaccess ACL on the
+     /dev/bus/usb node). Likely fix: in scan_complete/finger_off completion,
+     swallow cancellation/disconnect errors when already deactivating; make
+     dev_deactivate cancel in-flight transfers cleanly.
+  2. Flaky FDT finger-detect under fprintd's rapid activate/verify cycling
+     (sometimes fires on a residual/early touch, sometimes misses a deliberate
+     one). Standalone img-capture/enroll finger-detect is reliable.
+  3. Verify completes so fast (~1s) that pam_fprintd misses the result signal and
+     waits out its ~30s timeout despite the daemon logging verify-match.
+
+None of these were pursued (checkpoint decision). To revert the daemon to the
+distro libfprint: `sudo ./uninstall_fprintd.sh` (+ `sudo rm /etc/pam.d/fptest`).
+Fingerprint is NOT in login/sudo PAM, so normal login is unaffected either way.
+
+Next frontier: fix the 3 robustness bugs above (start with #1, the teardown), then
+retry pamtester -> wire into /etc/pam.d/sudo (password fallback) -> login/PAM.
 
 ## Device facts (confirmed on this machine)
 - USB ID: `27c6:5395` — Shenzhen Goodix, "Goodix Fingerprint Device", serial HTK32
