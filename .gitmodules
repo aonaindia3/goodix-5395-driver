@@ -1,0 +1,7 @@
+[submodule "libfprint-goodix"]
+	path = libfprint-goodix
+	url = https://github.com/aonaindia3/libfprint.git
+	branch = goodixtls
+[submodule "reference-goodix-fp-dump"]
+	path = reference-goodix-fp-dump
+	url = https://github.com/aonaindia3/goodix-fp-dump.git

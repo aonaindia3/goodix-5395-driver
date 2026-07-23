@@ -1,0 +1,5 @@
+# local build toolchain (meson venv), not project source
+.build-tools/
+*.o
+*.swp
+_build/
