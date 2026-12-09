@@ -12,7 +12,7 @@
 # Output: ./tune/<label>.log  + ./tune/<label>.pgm
 set -u
 
-REPO="/home/ander/goodix-5395-driver/libfprint-goodix"
+REPO="$(cd "$(dirname "$0")/.." && pwd)/libfprint-goodix"
 IMGCAP="$REPO/build/examples/img-capture"
 export LD_LIBRARY_PATH="$REPO/build/libfprint"
 export G_MESSAGES_DEBUG=all           # let the driver's fp_dbg lines through

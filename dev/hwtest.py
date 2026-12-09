@@ -4,7 +4,7 @@
 Runs the driver against the real sensor and checks how sessions start, wait,
 get cancelled, fail and recover. Keep your finger OFF the sensor while it runs.
 
-  hwtest.py                  test the freshly built library (libfprint-goodix/build)
+  hwtest.py                  test the freshly built library (_build, as made by ./install.sh)
   hwtest.py --installed      test the installed library instead
   hwtest.py --fprintd        also test the installed driver through fprintd
                              (needs an enrolled finger; nothing is touched)
@@ -27,8 +27,8 @@ import sys
 import threading
 import time
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
-BUILD = os.path.join(ROOT, "libfprint-goodix", "build")
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BUILD = os.path.join(ROOT, "_build")  # what ./install.sh builds
 BUILD_LIB = os.path.join(BUILD, "libfprint")
 INSTALLED_LIB = "/usr/local/lib/goodix-fprint"
 CAPTURE = os.path.join(BUILD, "examples", "img-capture")

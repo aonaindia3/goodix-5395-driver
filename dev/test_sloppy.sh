@@ -10,7 +10,7 @@
 #
 # Usage: ./test_sloppy.sh [sloppy_count] [precise_count]   (no sudo)
 set -u
-REPO="/home/ander/goodix-5395-driver/libfprint-goodix"
+REPO="$(cd "$(dirname "$0")/.." && pwd)/libfprint-goodix"
 export LD_LIBRARY_PATH="$REPO/build/libfprint"
 export G_MESSAGES_DEBUG=all
 ENROLL="$REPO/build/examples/enroll"
