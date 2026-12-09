@@ -6,3 +6,9 @@ _build/
 
 # captured fingerprint frames (biometric test data, local only)
 caps/
+tune/
+*.pgm
+
+# local logs / caches (fp_live.log records match scores per touch)
+fp_live.log
+__pycache__/
