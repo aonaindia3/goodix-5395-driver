@@ -8,9 +8,9 @@ registered, and (on verify) the match scores.
   ./fp_live.py verify 10:index 10:other   # labelled rounds, summary per label
   ./fp_live.py replay SINCE UNTIL     # dry-run: parse a past journal window
 
-Touch only after ">>> TOUCH NOW". A finger already resting on the sensor while
-it initialises breaks calibration. Everything printed is also appended to
-fp_live.log next to this script.
+Touch only after ">>> TOUCH NOW". A finger resting on the sensor while it
+initialises makes calibration retry (up to ~30 s) until it is lifted.
+Everything printed is also appended to fp_live.log next to this script.
 """
 import os
 import queue
@@ -105,9 +105,13 @@ class Cues:
             say("    (sensor was stuck -- driver reset it, carrying on)")
         elif "discarding stale finger event" in s:
             say("    (ignored a leftover touch event)")
-        elif "failed in state" in s and "during calibration" in s:
-            say("    !!! calibration failed: keep your finger OFF the sensor until"
-                " TOUCH NOW")
+        elif "calibration unstable" in s and "reusing the calibration" in s:
+            say("    (finger already on the sensor -- scanning it as it is)")
+        elif "calibration unstable" in s and "retry 1/" in s:
+            say("    (finger on the sensor? lift it -- calibration retrying)")
+        elif "failed in state" in s and "calibration failed" in s:
+            say("    !!! calibration failed: the finger stayed on the sensor ~30 s;"
+                " keep it OFF until TOUCH NOW")
         elif "failed in state" in s and "cancelled" not in s:
             say(f"    !!! driver error: {s.split('error:', 1)[-1].strip()}")
 
@@ -190,9 +194,9 @@ def main():
                 run_tool(["fprintd-verify", "-f", "right-index-finger"], cues, q, j)
                 if len(cues.best) > before:
                     got.append((lab, cues.best[-1], cues.best_raw[-1]))
-                # a verify starting ~2 s after the previous touch sometimes fails
-                # calibration (to be fixed in the driver); keep tests clean
-                time.sleep(2.5)
+                # short pause so rounds stay distinct (calibration now retries if
+                # the finger is still down when the next round starts)
+                time.sleep(1.0)
             thr = getattr(cues, "thr", 5)
             for lab in dict.fromkeys(labels):
                 sc = [b for l, b, _ in got if l == lab]
