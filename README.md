@@ -7,6 +7,12 @@ Unlock sudo, the login screen and the lock screen with your finger.
 ![Sensor: 27c6:5395](https://img.shields.io/badge/sensor-27c6%3A5395-informational)
 ![Tested on Ubuntu 22.04](https://img.shields.io/badge/tested-Ubuntu%2022.04-E95420)
 
+<p align="center">
+  <img src="docs/demo.gif" width="320" alt="Waking a Dell XPS 15 7590 and unlocking the Ubuntu login screen with one touch on the power-button fingerprint reader">
+  <br>
+  <sub>Unlocking the login screen with one touch on the power button, in real time. <a href="docs/demo.mp4">Full-quality video</a></sub>
+</p>
+
 The Goodix 27c6:5395 (GF5288) sensor isn't supported by libfprint, the
 standard Linux fingerprint library, so on a stock install the reader does
 nothing. This project adds a driver for it and sets it up with one command,
